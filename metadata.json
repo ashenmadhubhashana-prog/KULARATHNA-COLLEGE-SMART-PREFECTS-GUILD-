@@ -1,0 +1,6 @@
+{
+  "name": "KCSPB Prefect",
+  "description": "Bilingual (Sinhala & English) smart prefect management platform for G/P.DE S. Kularathna College, Ambalangoda with NFC, QR scanning, role-based portals, Firebase sync, and KC Smart AI.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

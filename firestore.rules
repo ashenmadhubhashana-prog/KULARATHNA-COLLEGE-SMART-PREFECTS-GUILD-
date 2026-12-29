@@ -1,0 +1,580 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net: Default-deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL HARDENED HELPERS ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isBootstrapAdmin() {
+      return isSignedIn() &&
+        'email_verified' in request.auth.token &&
+        request.auth.token.email_verified == true &&
+        'email' in request.auth.token &&
+        request.auth.token.email == 'ashenmadhubhashana@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrapAdmin() ||
+        (isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function isSchoolScope(data) {
+      return data.schoolScope == 'KCSPB_AMBALANGODA';
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isOptionalString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    // --- VALIDATION BLUEPRINTS ---
+    function isValidAdminRegistry(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.role in ['SUPER_ADMIN', 'ADMINISTRATOR'] &&
+        isOptionalString(data, 'displayName', 120) &&
+        isOptionalString(data, 'email', 160) &&
+        isOptionalString(data, 'grantedBy', 128) &&
+        isValidTimestamp(data.createdAt);
+    }
+
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120 &&
+        isOptionalString(data, 'email', 160) &&
+        data.role in [
+          'SUPER_ADMIN', 'ADMINISTRATOR', 'TEACHER',
+          'HEAD_PREFECT', 'DEPUTY_HEAD_PREFECT', 'SENIOR_PREFECT',
+          'JUNIOR_PREFECT', 'ASSISTANT_PREFECT',
+          'GENERAL_STUDENT', 'VERIFIED_PARENT'
+        ] &&
+        data.requestedPortal is string && data.requestedPortal.size() >= 1 && data.requestedPortal.size() <= 40 &&
+        data.accountStatus in ['ACTIVE', 'PENDING_VERIFICATION', 'SUSPENDED'] &&
+        data.verified is bool &&
+        data.language in ['en', 'si'] &&
+        isOptionalString(data, 'linkedStudentId', 128) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidPrefect(data) {
+      return data.ownerUid is string && data.ownerUid.size() <= 128 &&
+        isSchoolScope(data) &&
+        data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 120 &&
+        data.admissionNumber is string && data.admissionNumber.size() >= 1 && data.admissionNumber.size() <= 32 &&
+        data.gradeClass is string && data.gradeClass.size() >= 1 && data.gradeClass.size() <= 40 &&
+        data.positionEn is string && data.positionEn.size() >= 2 && data.positionEn.size() <= 80 &&
+        data.positionSi is string && data.positionSi.size() >= 2 && data.positionSi.size() <= 120 &&
+        data.term is string && data.term.size() >= 1 && data.term.size() <= 32 &&
+        isOptionalString(data, 'appointmentDate', 32) &&
+        data.activeState in ['ACTIVE', 'INACTIVE', 'ALUMNI'] &&
+        data.opaqueQrToken is string && data.opaqueQrToken.size() >= 6 && data.opaqueQrToken.size() <= 120 &&
+        isOptionalString(data, 'nfcTagId', 120) &&
+        data.meritTotal is int && data.meritTotal >= 0 && data.meritTotal <= 100000 &&
+        data.demeritTotal is int && data.demeritTotal >= 0 && data.demeritTotal <= 100000 &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidStudent(data) {
+      return data.ownerUid is string && data.ownerUid.size() <= 128 &&
+        isSchoolScope(data) &&
+        data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 120 &&
+        data.admissionNumber is string && data.admissionNumber.size() >= 1 && data.admissionNumber.size() <= 32 &&
+        data.gradeClass is string && data.gradeClass.size() >= 1 && data.gradeClass.size() <= 40 &&
+        data.studentStatus in ['ACTIVE', 'TRANSFERRED', 'GRADUATED'] &&
+        data.opaqueQrToken is string && data.opaqueQrToken.size() >= 6 && data.opaqueQrToken.size() <= 120 &&
+        isOptionalString(data, 'nfcTagId', 120) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAttendance(data) {
+      return data.recordedBy is string && data.recordedBy.size() <= 128 &&
+        isSchoolScope(data) &&
+        data.targetId is string && data.targetId.size() >= 1 && data.targetId.size() <= 128 &&
+        data.targetName is string && data.targetName.size() >= 1 && data.targetName.size() <= 120 &&
+        data.targetType in ['PREFECT', 'STUDENT'] &&
+        data.mode in ['DAILY', 'PREFECT', 'DUTY', 'MEETING', 'EVENT'] &&
+        data.method in ['QR', 'NFC', 'MANUAL'] &&
+        data.status in ['PRESENT', 'LATE', 'ABSENT', 'EXCUSED'] &&
+        data.dateKey is string && data.dateKey.size() == 10 &&
+        data.timeLabel is string && data.timeLabel.size() >= 1 && data.timeLabel.size() <= 20 &&
+        data.syncSource in ['ONLINE', 'OFFLINE_QUEUE'] &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidDuty(data) {
+      return data.createdBy is string && data.createdBy.size() <= 128 &&
+        isSchoolScope(data) &&
+        data.title is string && data.title.size() >= 2 && data.title.size() <= 120 &&
+        data.location is string && data.location.size() >= 1 && data.location.size() <= 100 &&
+        data.dateKey is string && data.dateKey.size() == 10 &&
+        data.timeSlot is string && data.timeSlot.size() >= 1 && data.timeSlot.size() <= 60 &&
+        data.assignedNames is string && data.assignedNames.size() >= 1 && data.assignedNames.size() <= 300 &&
+        data.status in ['SCHEDULED', 'IN_PROGRESS', 'COMPLETED', 'MISSED'] &&
+        isOptionalString(data, 'notes', 500) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidMerit(data) {
+      return data.awardingOfficerUid is string && data.awardingOfficerUid.size() <= 128 &&
+        isSchoolScope(data) &&
+        data.targetId is string && data.targetId.size() >= 1 && data.targetId.size() <= 128 &&
+        data.targetName is string && data.targetName.size() >= 1 && data.targetName.size() <= 120 &&
+        data.kind in ['MERIT', 'DEMERIT'] &&
+        data.points is int && data.points >= 1 && data.points <= 50 &&
+        data.reason is string && data.reason.size() >= 2 && data.reason.size() <= 400 &&
+        data.status in ['PENDING', 'APPROVED', 'REJECTED', 'APPEALED'] &&
+        isOptionalString(data, 'approvedByUid', 128) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidEvent(data) {
+      return data.createdBy is string && data.createdBy.size() <= 128 &&
+        isSchoolScope(data) &&
+        data.kind in ['MEETING', 'EVENT', 'HOLIDAY'] &&
+        data.title is string && data.title.size() >= 2 && data.title.size() <= 140 &&
+        isOptionalString(data, 'titleSi', 160) &&
+        data.dateKey is string && data.dateKey.size() == 10 &&
+        data.timeLabel is string && data.timeLabel.size() >= 1 && data.timeLabel.size() <= 40 &&
+        data.location is string && data.location.size() >= 1 && data.location.size() <= 120 &&
+        isOptionalString(data, 'agenda', 1000) &&
+        data.publicApproved is bool &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidLeave(data) {
+      return data.requesterUid is string && data.requesterUid.size() <= 128 &&
+        data.requesterName is string && data.requesterName.size() >= 1 && data.requesterName.size() <= 120 &&
+        data.dateRange is string && data.dateRange.size() >= 3 && data.dateRange.size() <= 60 &&
+        data.reason is string && data.reason.size() >= 2 && data.reason.size() <= 500 &&
+        data.status in ['PENDING', 'APPROVED', 'REJECTED'] &&
+        isOptionalString(data, 'reviewerUid', 128) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidComplaint(data) {
+      return data.reporterUid is string && data.reporterUid.size() <= 128 &&
+        data.category is string && data.category.size() >= 2 && data.category.size() <= 60 &&
+        data.subject is string && data.subject.size() >= 2 && data.subject.size() <= 140 &&
+        data.details is string && data.details.size() >= 4 && data.details.size() <= 2000 &&
+        data.confidential is bool &&
+        data.status in ['OPEN', 'IN_REVIEW', 'RESOLVED'] &&
+        isOptionalString(data, 'resolutionNote', 1000) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidEquipment(data) {
+      return data.ownerUid is string && data.ownerUid.size() <= 128 &&
+        isSchoolScope(data) &&
+        data.name is string && data.name.size() >= 2 && data.name.size() <= 120 &&
+        data.itemCode is string && data.itemCode.size() >= 2 && data.itemCode.size() <= 40 &&
+        data.condition in ['GOOD', 'FAIR', 'NEEDS_REPAIR', 'MISSING'] &&
+        isOptionalString(data, 'assignedTo', 120) &&
+        data.opaqueQrToken is string && data.opaqueQrToken.size() >= 6 && data.opaqueQrToken.size() <= 120 &&
+        isOptionalString(data, 'nfcTagId', 120) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAnnouncement(data) {
+      return data.authorUid is string && data.authorUid.size() <= 128 &&
+        isSchoolScope(data) &&
+        data.title is string && data.title.size() >= 2 && data.title.size() <= 160 &&
+        isOptionalString(data, 'titleSi', 180) &&
+        data.body is string && data.body.size() >= 2 && data.body.size() <= 2000 &&
+        isOptionalString(data, 'bodySi', 2000) &&
+        data.publicApproved is bool &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidApprovalRequest(data) {
+      return data.requesterUid is string && data.requesterUid.size() <= 128 &&
+        data.source in ['USER', 'KC_SMART_AI'] &&
+        data.category is string && data.category.size() >= 2 && data.category.size() <= 60 &&
+        data.summary is string && data.summary.size() >= 2 && data.summary.size() <= 200 &&
+        data.details is string && data.details.size() >= 2 && data.details.size() <= 2000 &&
+        data.status in ['PENDING', 'APPROVED', 'REJECTED'] &&
+        isOptionalString(data, 'reviewerUid', 128) &&
+        isOptionalString(data, 'decisionReason', 500) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidKnowledgeEntry(data) {
+      return data.authorUid is string && data.authorUid.size() <= 128 &&
+        isSchoolScope(data) &&
+        data.title is string && data.title.size() >= 2 && data.title.size() <= 140 &&
+        data.content is string && data.content.size() >= 4 && data.content.size() <= 3000 &&
+        data.verificationStatus in ['VERIFIED', 'GENERAL', 'UNVERIFIED'] &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAuditLog(data) {
+      return data.actorUid is string && data.actorUid.size() <= 128 &&
+        data.action is string && data.action.size() >= 2 && data.action.size() <= 80 &&
+        data.targetPath is string && data.targetPath.size() >= 1 && data.targetPath.size() <= 200 &&
+        data.details is string && data.details.size() >= 1 && data.details.size() <= 500 &&
+        isValidTimestamp(data.createdAt);
+    }
+
+    // --- COLLECTIONS ---
+    match /admins/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isBootstrapAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow create: if isValidId(userId) && isAdmin() && isValidAdminRegistry(incoming());
+      allow update: if isValidId(userId) && isAdmin() && isValidAdminRegistry(incoming());
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isBootstrapAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow create: if isValidId(userId) &&
+        isOwner(userId) &&
+        incoming().userId == request.auth.uid &&
+        incoming().keys().hasAll(['userId', 'displayName', 'role', 'requestedPortal', 'accountStatus', 'verified', 'language', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'displayName', 'email', 'role', 'requestedPortal', 'accountStatus', 'verified', 'language', 'linkedStudentId', 'createdAt', 'updatedAt']) &&
+        isValidUserProfile(incoming()) &&
+        (
+          (isBootstrapAdmin() && incoming().role == 'SUPER_ADMIN' && incoming().verified == true) ||
+          (incoming().role == 'GENERAL_STUDENT' && incoming().verified == false && incoming().accountStatus == 'PENDING_VERIFICATION')
+        );
+      allow update: if isValidId(userId) && isSignedIn() && isValidUserProfile(incoming()) && (
+        (isAdmin() && incoming().userId == existing().userId && incoming().createdAt == existing().createdAt) ||
+        (isOwner(userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().role == existing().role &&
+          incoming().verified == existing().verified &&
+          incoming().accountStatus == existing().accountStatus &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'language', 'requestedPortal', 'updatedAt']))
+      );
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    match /prefects/{prefectId} {
+      allow get: if isValidId(prefectId) && isSignedIn() && isSchoolScope(existing());
+      allow list: if isSignedIn() && resource.data.schoolScope == 'KCSPB_AMBALANGODA';
+      allow create: if isValidId(prefectId) && isSignedIn() &&
+        incoming().ownerUid == request.auth.uid &&
+        incoming().keys().hasAll(['ownerUid', 'schoolScope', 'fullName', 'admissionNumber', 'gradeClass', 'positionEn', 'positionSi', 'term', 'activeState', 'opaqueQrToken', 'meritTotal', 'demeritTotal', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['ownerUid', 'schoolScope', 'fullName', 'admissionNumber', 'gradeClass', 'positionEn', 'positionSi', 'term', 'appointmentDate', 'activeState', 'opaqueQrToken', 'nfcTagId', 'meritTotal', 'demeritTotal', 'createdAt', 'updatedAt']) &&
+        isValidPrefect(incoming());
+      allow update: if isValidId(prefectId) && isSignedIn() && isValidPrefect(incoming()) &&
+        incoming().ownerUid == existing().ownerUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().schoolScope == existing().schoolScope &&
+        (isAdmin() ||
+          (existing().ownerUid == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'gradeClass', 'positionEn', 'positionSi', 'term', 'appointmentDate', 'activeState', 'nfcTagId', 'meritTotal', 'demeritTotal', 'updatedAt'])));
+      allow delete: if isValidId(prefectId) && (isAdmin() || (isSignedIn() && existing().ownerUid == request.auth.uid));
+    }
+
+    match /students/{studentId} {
+      allow get: if isValidId(studentId) && isSignedIn() && isSchoolScope(existing());
+      allow list: if isSignedIn() && resource.data.schoolScope == 'KCSPB_AMBALANGODA';
+      allow create: if isValidId(studentId) && isSignedIn() &&
+        incoming().ownerUid == request.auth.uid &&
+        incoming().keys().hasAll(['ownerUid', 'schoolScope', 'fullName', 'admissionNumber', 'gradeClass', 'studentStatus', 'opaqueQrToken', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['ownerUid', 'schoolScope', 'fullName', 'admissionNumber', 'gradeClass', 'studentStatus', 'opaqueQrToken', 'nfcTagId', 'createdAt', 'updatedAt']) &&
+        isValidStudent(incoming());
+      allow update: if isValidId(studentId) && isSignedIn() && isValidStudent(incoming()) &&
+        incoming().ownerUid == existing().ownerUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().admissionNumber == existing().admissionNumber &&
+        (isAdmin() ||
+          (existing().ownerUid == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'gradeClass', 'studentStatus', 'nfcTagId', 'updatedAt'])));
+      allow delete: if isValidId(studentId) && isAdmin();
+    }
+
+    match /attendance/{recordId} {
+      allow get: if isValidId(recordId) && isSignedIn() && isSchoolScope(existing());
+      allow list: if isSignedIn() && resource.data.schoolScope == 'KCSPB_AMBALANGODA';
+      allow create: if isValidId(recordId) && isSignedIn() &&
+        incoming().recordedBy == request.auth.uid &&
+        incoming().keys().hasAll(['recordedBy', 'schoolScope', 'targetId', 'targetName', 'targetType', 'mode', 'method', 'status', 'dateKey', 'timeLabel', 'syncSource', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['recordedBy', 'schoolScope', 'targetId', 'targetName', 'targetType', 'mode', 'method', 'status', 'dateKey', 'timeLabel', 'syncSource', 'createdAt', 'updatedAt']) &&
+        isValidAttendance(incoming());
+      allow update: if isValidId(recordId) && isSignedIn() && isValidAttendance(incoming()) &&
+        incoming().recordedBy == existing().recordedBy &&
+        incoming().createdAt == existing().createdAt &&
+        (isAdmin() ||
+          (existing().recordedBy == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'timeLabel', 'updatedAt'])));
+      allow delete: if isValidId(recordId) && isAdmin();
+    }
+
+    match /duties/{dutyId} {
+      allow get: if isValidId(dutyId) && isSignedIn() && isSchoolScope(existing());
+      allow list: if isSignedIn() && resource.data.schoolScope == 'KCSPB_AMBALANGODA';
+      allow create: if isValidId(dutyId) && isSignedIn() &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().keys().hasAll(['createdBy', 'schoolScope', 'title', 'location', 'dateKey', 'timeSlot', 'assignedNames', 'status', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['createdBy', 'schoolScope', 'title', 'location', 'dateKey', 'timeSlot', 'assignedNames', 'status', 'notes', 'createdAt', 'updatedAt']) &&
+        isValidDuty(incoming());
+      allow update: if isValidId(dutyId) && isSignedIn() && isValidDuty(incoming()) &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        (isAdmin() ||
+          (incoming().diff(existing()).affectedKeys().hasOnly(['status', 'notes', 'updatedAt'])));
+      allow delete: if isValidId(dutyId) && (isAdmin() || (isSignedIn() && existing().createdBy == request.auth.uid));
+    }
+
+    match /meritRecords/{recordId} {
+      allow get: if isValidId(recordId) && isSignedIn() && isSchoolScope(existing());
+      allow list: if isSignedIn() && resource.data.schoolScope == 'KCSPB_AMBALANGODA';
+      allow create: if isValidId(recordId) && isSignedIn() &&
+        incoming().awardingOfficerUid == request.auth.uid &&
+        incoming().status == 'PENDING' &&
+        incoming().keys().hasAll(['awardingOfficerUid', 'schoolScope', 'targetId', 'targetName', 'kind', 'points', 'reason', 'status', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['awardingOfficerUid', 'schoolScope', 'targetId', 'targetName', 'kind', 'points', 'reason', 'status', 'approvedByUid', 'createdAt', 'updatedAt']) &&
+        isValidMerit(incoming());
+      allow update: if isValidId(recordId) && isSignedIn() && isValidMerit(incoming()) &&
+        incoming().awardingOfficerUid == existing().awardingOfficerUid &&
+        incoming().createdAt == existing().createdAt &&
+        (isAdmin() ||
+          (existing().status == 'APPROVED' &&
+            incoming().status == 'APPEALED' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])));
+      allow delete: if isValidId(recordId) && isAdmin();
+    }
+
+    match /events/{eventId} {
+      allow get: if isValidId(eventId) && isSignedIn() && isSchoolScope(existing());
+      allow list: if isSignedIn() && resource.data.schoolScope == 'KCSPB_AMBALANGODA';
+      allow create: if isValidId(eventId) && isSignedIn() &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().keys().hasAll(['createdBy', 'schoolScope', 'kind', 'title', 'dateKey', 'timeLabel', 'location', 'publicApproved', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['createdBy', 'schoolScope', 'kind', 'title', 'titleSi', 'dateKey', 'timeLabel', 'location', 'agenda', 'publicApproved', 'createdAt', 'updatedAt']) &&
+        isValidEvent(incoming());
+      allow update: if isValidId(eventId) && isSignedIn() && isValidEvent(incoming()) &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        (isAdmin() || (existing().createdBy == request.auth.uid &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'titleSi', 'dateKey', 'timeLabel', 'location', 'agenda', 'updatedAt'])));
+      allow delete: if isValidId(eventId) && isAdmin();
+    }
+
+    match /leaveRequests/{requestId} {
+      allow get: if isValidId(requestId) && isSignedIn() && (existing().requesterUid == request.auth.uid || isAdmin());
+      allow list: if isBootstrapAdmin() || (isSignedIn() && resource.data.requesterUid == request.auth.uid);
+      allow create: if isValidId(requestId) && isSignedIn() &&
+        incoming().requesterUid == request.auth.uid &&
+        incoming().status == 'PENDING' &&
+        incoming().keys().hasAll(['requesterUid', 'requesterName', 'dateRange', 'reason', 'status', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['requesterUid', 'requesterName', 'dateRange', 'reason', 'status', 'reviewerUid', 'createdAt', 'updatedAt']) &&
+        isValidLeave(incoming());
+      allow update: if isValidId(requestId) && isAdmin() && isValidLeave(incoming()) &&
+        incoming().requesterUid == existing().requesterUid &&
+        incoming().createdAt == existing().createdAt;
+      allow delete: if isValidId(requestId) && (isAdmin() || (isSignedIn() && existing().requesterUid == request.auth.uid && existing().status == 'PENDING'));
+    }
+
+    match /complaints/{complaintId} {
+      allow get: if isValidId(complaintId) && isSignedIn() && (existing().reporterUid == request.auth.uid || isAdmin());
+      allow list: if isBootstrapAdmin() || (isSignedIn() && resource.data.reporterUid == request.auth.uid);
+      allow create: if isValidId(complaintId) && isSignedIn() &&
+        incoming().reporterUid == request.auth.uid &&
+        incoming().status == 'OPEN' &&
+        incoming().keys().hasAll(['reporterUid', 'category', 'subject', 'details', 'confidential', 'status', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['reporterUid', 'category', 'subject', 'details', 'confidential', 'status', 'resolutionNote', 'createdAt', 'updatedAt']) &&
+        isValidComplaint(incoming());
+      allow update: if isValidId(complaintId) && isAdmin() && isValidComplaint(incoming()) &&
+        incoming().reporterUid == existing().reporterUid &&
+        incoming().createdAt == existing().createdAt;
+      allow delete: if isValidId(complaintId) && isAdmin();
+    }
+
+    match /equipment/{itemId} {
+      allow get: if isValidId(itemId) && isSignedIn() && isSchoolScope(existing());
+      allow list: if isSignedIn() && resource.data.schoolScope == 'KCSPB_AMBALANGODA';
+      allow create: if isValidId(itemId) && isSignedIn() &&
+        incoming().ownerUid == request.auth.uid &&
+        incoming().keys().hasAll(['ownerUid', 'schoolScope', 'name', 'itemCode', 'condition', 'opaqueQrToken', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['ownerUid', 'schoolScope', 'name', 'itemCode', 'condition', 'assignedTo', 'opaqueQrToken', 'nfcTagId', 'createdAt', 'updatedAt']) &&
+        isValidEquipment(incoming());
+      allow update: if isValidId(itemId) && isSignedIn() && isValidEquipment(incoming()) &&
+        incoming().ownerUid == existing().ownerUid &&
+        incoming().createdAt == existing().createdAt &&
+        (isAdmin() || incoming().diff(existing()).affectedKeys().hasOnly(['condition', 'assignedTo', 'nfcTagId', 'updatedAt']));
+      allow delete: if isValidId(itemId) && isAdmin();
+    }
+
+    match /announcements/{announcementId} {
+      allow get: if isValidId(announcementId) && isSignedIn() && isSchoolScope(existing());
+      allow list: if isSignedIn() && resource.data.schoolScope == 'KCSPB_AMBALANGODA';
+      allow create: if isValidId(announcementId) && isSignedIn() &&
+        incoming().authorUid == request.auth.uid &&
+        incoming().keys().hasAll(['authorUid', 'schoolScope', 'title', 'body', 'publicApproved', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['authorUid', 'schoolScope', 'title', 'titleSi', 'body', 'bodySi', 'publicApproved', 'createdAt', 'updatedAt']) &&
+        isValidAnnouncement(incoming()) &&
+        (incoming().publicApproved == false || isAdmin());
+      allow update: if isValidId(announcementId) && isAdmin() && isValidAnnouncement(incoming()) &&
+        incoming().authorUid == existing().authorUid &&
+        incoming().createdAt == existing().createdAt;
+      allow delete: if isValidId(announcementId) && isAdmin();
+    }
+
+    match /approvalRequests/{approvalId} {
+      allow get: if isValidId(approvalId) && isSignedIn() && (existing().requesterUid == request.auth.uid || isAdmin());
+      allow list: if isBootstrapAdmin() || (isSignedIn() && resource.data.requesterUid == request.auth.uid);
+      allow create: if isValidId(approvalId) && isSignedIn() &&
+        incoming().requesterUid == request.auth.uid &&
+        incoming().status == 'PENDING' &&
+        incoming().keys().hasAll(['requesterUid', 'source', 'category', 'summary', 'details', 'status', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['requesterUid', 'source', 'category', 'summary', 'details', 'status', 'reviewerUid', 'decisionReason', 'createdAt', 'updatedAt']) &&
+        isValidApprovalRequest(incoming());
+      allow update: if isValidId(approvalId) && isAdmin() && isValidApprovalRequest(incoming()) &&
+        incoming().requesterUid == existing().requesterUid &&
+        incoming().createdAt == existing().createdAt;
+      allow delete: if isValidId(approvalId) && isAdmin();
+    }
+
+    match /knowledgeBase/{kbId} {
+      allow get: if isValidId(kbId) && isSignedIn() && isSchoolScope(existing());
+      allow list: if isSignedIn() && resource.data.schoolScope == 'KCSPB_AMBALANGODA';
+      allow create: if isValidId(kbId) && isSignedIn() &&
+        incoming().authorUid == request.auth.uid &&
+        incoming().keys().hasAll(['authorUid', 'schoolScope', 'title', 'content', 'verificationStatus', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['authorUid', 'schoolScope', 'title', 'content', 'verificationStatus', 'createdAt', 'updatedAt']) &&
+        isValidKnowledgeEntry(incoming()) &&
+        (incoming().verificationStatus != 'VERIFIED' || isAdmin());
+      allow update: if isValidId(kbId) && isAdmin() && isValidKnowledgeEntry(incoming()) &&
+        incoming().authorUid == existing().authorUid &&
+        incoming().createdAt == existing().createdAt;
+      allow delete: if isValidId(kbId) && isAdmin();
+    }
+
+    match /auditLogs/{logId} {
+      allow get: if isValidId(logId) && isSignedIn() && (existing().actorUid == request.auth.uid || isAdmin());
+      allow list: if isBootstrapAdmin() || (isSignedIn() && resource.data.actorUid == request.auth.uid);
+      allow create: if isValidId(logId) && isSignedIn() &&
+        incoming().actorUid == request.auth.uid &&
+        incoming().keys().hasAll(['actorUid', 'action', 'targetPath', 'details', 'createdAt']) &&
+        incoming().keys().hasOnly(['actorUid', 'action', 'targetPath', 'details', 'createdAt']) &&
+        isValidAuditLog(incoming());
+      allow update, delete: if false;
+    }
+
+    function isValidSchoolInfo(data) {
+      return data.authorUid is string && data.authorUid.size() <= 128 &&
+        isSchoolScope(data) &&
+        data.category is string && data.category.size() >= 2 && data.category.size() <= 60 &&
+        data.titleEn is string && data.titleEn.size() >= 2 && data.titleEn.size() <= 160 &&
+        isOptionalString(data, 'titleSi', 180) &&
+        data.contentEn is string && data.contentEn.size() >= 2 && data.contentEn.size() <= 4000 &&
+        isOptionalString(data, 'contentSi', 4000) &&
+        isOptionalString(data, 'referenceUrl', 500) &&
+        data.verificationStatus in ['VERIFIED', 'UNVERIFIED'] &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAiServiceRequest(data) {
+      return data.requesterUid is string && data.requesterUid.size() <= 128 &&
+        data.requesterName is string && data.requesterName.size() >= 1 && data.requesterName.size() <= 120 &&
+        data.serviceName is string && data.serviceName.size() >= 2 && data.serviceName.size() <= 120 &&
+        data.description is string && data.description.size() >= 4 && data.description.size() <= 1000 &&
+        data.approvalStatus in ['PENDING', 'APPROVED', 'REJECTED'] &&
+        data.activationStatus in ['DISABLED', 'ACTIVE'] &&
+        isOptionalString(data, 'reviewerUid', 128) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAiFeedback(data) {
+      return data.reporterUid is string && data.reporterUid.size() <= 128 &&
+        data.aiAnswerSnippet is string && data.aiAnswerSnippet.size() >= 1 && data.aiAnswerSnippet.size() <= 1000 &&
+        data.issueNote is string && data.issueNote.size() >= 2 && data.issueNote.size() <= 1000 &&
+        data.sourceCategory is string && data.sourceCategory.size() >= 2 && data.sourceCategory.size() <= 40 &&
+        data.reviewStatus in ['OPEN', 'REVIEWED', 'RESOLVED'] &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    match /schoolInformation/{infoId} {
+      allow get: if isValidId(infoId) && isSignedIn() && isSchoolScope(existing());
+      allow list: if isSignedIn() && resource.data.schoolScope == 'KCSPB_AMBALANGODA';
+      allow create: if isValidId(infoId) && isSignedIn() &&
+        incoming().authorUid == request.auth.uid &&
+        incoming().keys().hasAll(['authorUid', 'schoolScope', 'category', 'titleEn', 'contentEn', 'verificationStatus', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['authorUid', 'schoolScope', 'category', 'titleEn', 'titleSi', 'contentEn', 'contentSi', 'referenceUrl', 'verificationStatus', 'createdAt', 'updatedAt']) &&
+        isValidSchoolInfo(incoming()) &&
+        (incoming().verificationStatus == 'UNVERIFIED' || isAdmin());
+      allow update: if isValidId(infoId) && isSignedIn() && isValidSchoolInfo(incoming()) &&
+        incoming().authorUid == existing().authorUid &&
+        incoming().createdAt == existing().createdAt &&
+        (isAdmin() ||
+          (existing().authorUid == request.auth.uid &&
+            incoming().verificationStatus == existing().verificationStatus &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['category', 'titleEn', 'titleSi', 'contentEn', 'contentSi', 'referenceUrl', 'updatedAt'])));
+      allow delete: if isValidId(infoId) && (isAdmin() || (isSignedIn() && existing().authorUid == request.auth.uid));
+    }
+
+    match /aiServiceRequests/{reqId} {
+      allow get: if isValidId(reqId) && isSignedIn() && (existing().requesterUid == request.auth.uid || isAdmin());
+      allow list: if isBootstrapAdmin() || (isSignedIn() && resource.data.requesterUid == request.auth.uid);
+      allow create: if isValidId(reqId) && isSignedIn() &&
+        incoming().requesterUid == request.auth.uid &&
+        incoming().approvalStatus == 'PENDING' &&
+        incoming().activationStatus == 'DISABLED' &&
+        incoming().keys().hasAll(['requesterUid', 'requesterName', 'serviceName', 'description', 'approvalStatus', 'activationStatus', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['requesterUid', 'requesterName', 'serviceName', 'description', 'approvalStatus', 'activationStatus', 'reviewerUid', 'createdAt', 'updatedAt']) &&
+        isValidAiServiceRequest(incoming());
+      allow update: if isValidId(reqId) && isAdmin() && isValidAiServiceRequest(incoming()) &&
+        incoming().requesterUid == existing().requesterUid &&
+        incoming().createdAt == existing().createdAt;
+      allow delete: if isValidId(reqId) && isAdmin();
+    }
+
+    match /aiFeedback/{fbId} {
+      allow get: if isValidId(fbId) && isSignedIn() && (existing().reporterUid == request.auth.uid || isAdmin());
+      allow list: if isBootstrapAdmin() || (isSignedIn() && resource.data.reporterUid == request.auth.uid);
+      allow create: if isValidId(fbId) && isSignedIn() &&
+        incoming().reporterUid == request.auth.uid &&
+        incoming().reviewStatus == 'OPEN' &&
+        incoming().keys().hasAll(['reporterUid', 'aiAnswerSnippet', 'issueNote', 'sourceCategory', 'reviewStatus', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['reporterUid', 'aiAnswerSnippet', 'issueNote', 'sourceCategory', 'reviewStatus', 'createdAt', 'updatedAt']) &&
+        isValidAiFeedback(incoming());
+      allow update: if isValidId(fbId) && isAdmin() && isValidAiFeedback(incoming()) &&
+        incoming().reporterUid == existing().reporterUid &&
+        incoming().createdAt == existing().createdAt;
+      allow delete: if isValidId(fbId) && isAdmin();
+    }
+  }
+}

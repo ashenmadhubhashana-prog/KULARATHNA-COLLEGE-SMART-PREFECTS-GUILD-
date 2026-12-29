@@ -1,0 +1,357 @@
+{
+  "entities": {
+    "AdminRegistry": {
+      "title": "AdminRegistry",
+      "description": "Explicitly authorized administrators. Head Prefects are not automatically admins.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the administrator" },
+        "displayName": { "type": "string" },
+        "email": { "type": "string" },
+        "role": { "type": "string", "enum": ["SUPER_ADMIN", "ADMINISTRATOR"] },
+        "grantedBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
+      },
+      "required": ["userId", "role", "createdAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user profile with explicit role and portal assignment.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "displayName": { "type": "string" },
+        "email": { "type": "string" },
+        "role": {
+          "type": "string",
+          "enum": [
+            "SUPER_ADMIN",
+            "ADMINISTRATOR",
+            "TEACHER",
+            "HEAD_PREFECT",
+            "DEPUTY_HEAD_PREFECT",
+            "SENIOR_PREFECT",
+            "JUNIOR_PREFECT",
+            "ASSISTANT_PREFECT",
+            "GENERAL_STUDENT",
+            "VERIFIED_PARENT"
+          ]
+        },
+        "requestedPortal": { "type": "string" },
+        "accountStatus": { "type": "string", "enum": ["ACTIVE", "PENDING_VERIFICATION", "SUSPENDED"] },
+        "verified": { "type": "boolean" },
+        "language": { "type": "string", "enum": ["en", "si"] },
+        "linkedStudentId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "displayName", "role", "requestedPortal", "accountStatus", "verified", "language", "createdAt", "updatedAt"]
+    },
+    "Prefect": {
+      "title": "Prefect",
+      "description": "School prefect board member record with Sinhala/English position and opaque QR/NFC token.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string" },
+        "schoolScope": { "type": "string" },
+        "fullName": { "type": "string" },
+        "admissionNumber": { "type": "string" },
+        "gradeClass": { "type": "string" },
+        "positionEn": { "type": "string" },
+        "positionSi": { "type": "string" },
+        "term": { "type": "string" },
+        "appointmentDate": { "type": "string" },
+        "activeState": { "type": "string", "enum": ["ACTIVE", "INACTIVE", "ALUMNI"] },
+        "opaqueQrToken": { "type": "string" },
+        "nfcTagId": { "type": "string" },
+        "meritTotal": { "type": "integer" },
+        "demeritTotal": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "schoolScope", "fullName", "admissionNumber", "gradeClass", "positionEn", "positionSi", "term", "activeState", "opaqueQrToken", "meritTotal", "demeritTotal", "createdAt", "updatedAt"]
+    },
+    "Student": {
+      "title": "Student",
+      "description": "Non-PII school student registry keyed by normalized admission number.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string" },
+        "schoolScope": { "type": "string" },
+        "fullName": { "type": "string" },
+        "admissionNumber": { "type": "string" },
+        "gradeClass": { "type": "string" },
+        "studentStatus": { "type": "string", "enum": ["ACTIVE", "TRANSFERRED", "GRADUATED"] },
+        "opaqueQrToken": { "type": "string" },
+        "nfcTagId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "schoolScope", "fullName", "admissionNumber", "gradeClass", "studentStatus", "opaqueQrToken", "createdAt", "updatedAt"]
+    },
+    "AttendanceRecord": {
+      "title": "AttendanceRecord",
+      "description": "Duplicate-prevented attendance record created via NFC, QR, or manual entry.",
+      "type": "object",
+      "properties": {
+        "recordedBy": { "type": "string" },
+        "schoolScope": { "type": "string" },
+        "targetId": { "type": "string" },
+        "targetName": { "type": "string" },
+        "targetType": { "type": "string", "enum": ["PREFECT", "STUDENT"] },
+        "mode": { "type": "string", "enum": ["DAILY", "PREFECT", "DUTY", "MEETING", "EVENT"] },
+        "method": { "type": "string", "enum": ["QR", "NFC", "MANUAL"] },
+        "status": { "type": "string", "enum": ["PRESENT", "LATE", "ABSENT", "EXCUSED"] },
+        "dateKey": { "type": "string" },
+        "timeLabel": { "type": "string" },
+        "syncSource": { "type": "string", "enum": ["ONLINE", "OFFLINE_QUEUE"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["recordedBy", "schoolScope", "targetId", "targetName", "targetType", "mode", "method", "status", "dateKey", "timeLabel", "syncSource", "createdAt", "updatedAt"]
+    },
+    "Duty": {
+      "title": "Duty",
+      "description": "Prefect duty assignment and completion tracking.",
+      "type": "object",
+      "properties": {
+        "createdBy": { "type": "string" },
+        "schoolScope": { "type": "string" },
+        "title": { "type": "string" },
+        "location": { "type": "string" },
+        "dateKey": { "type": "string" },
+        "timeSlot": { "type": "string" },
+        "assignedNames": { "type": "string" },
+        "status": { "type": "string", "enum": ["SCHEDULED", "IN_PROGRESS", "COMPLETED", "MISSED"] },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["createdBy", "schoolScope", "title", "location", "dateKey", "timeSlot", "assignedNames", "status", "createdAt", "updatedAt"]
+    },
+    "MeritRecord": {
+      "title": "MeritRecord",
+      "description": "Transparent merit/demerit proposal requiring human approval.",
+      "type": "object",
+      "properties": {
+        "awardingOfficerUid": { "type": "string" },
+        "schoolScope": { "type": "string" },
+        "targetId": { "type": "string" },
+        "targetName": { "type": "string" },
+        "kind": { "type": "string", "enum": ["MERIT", "DEMERIT"] },
+        "points": { "type": "integer" },
+        "reason": { "type": "string" },
+        "status": { "type": "string", "enum": ["PENDING", "APPROVED", "REJECTED", "APPEALED"] },
+        "approvedByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["awardingOfficerUid", "schoolScope", "targetId", "targetName", "kind", "points", "reason", "status", "createdAt", "updatedAt"]
+    },
+    "SchoolEvent": {
+      "title": "SchoolEvent",
+      "description": "Meetings, events, and academic calendar holidays.",
+      "type": "object",
+      "properties": {
+        "createdBy": { "type": "string" },
+        "schoolScope": { "type": "string" },
+        "kind": { "type": "string", "enum": ["MEETING", "EVENT", "HOLIDAY"] },
+        "title": { "type": "string" },
+        "titleSi": { "type": "string" },
+        "dateKey": { "type": "string" },
+        "timeLabel": { "type": "string" },
+        "location": { "type": "string" },
+        "agenda": { "type": "string" },
+        "publicApproved": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["createdBy", "schoolScope", "kind", "title", "dateKey", "timeLabel", "location", "publicApproved", "createdAt", "updatedAt"]
+    },
+    "LeaveRequest": {
+      "title": "LeaveRequest",
+      "description": "Student or prefect leave request with approval tracking.",
+      "type": "object",
+      "properties": {
+        "requesterUid": { "type": "string" },
+        "requesterName": { "type": "string" },
+        "dateRange": { "type": "string" },
+        "reason": { "type": "string" },
+        "status": { "type": "string", "enum": ["PENDING", "APPROVED", "REJECTED"] },
+        "reviewerUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["requesterUid", "requesterName", "dateRange", "reason", "status", "createdAt", "updatedAt"]
+    },
+    "Complaint": {
+      "title": "Complaint",
+      "description": "Confidential student welfare complaint restricted to reporter and admins.",
+      "type": "object",
+      "properties": {
+        "reporterUid": { "type": "string" },
+        "category": { "type": "string" },
+        "subject": { "type": "string" },
+        "details": { "type": "string" },
+        "confidential": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["OPEN", "IN_REVIEW", "RESOLVED"] },
+        "resolutionNote": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["reporterUid", "category", "subject", "details", "confidential", "status", "createdAt", "updatedAt"]
+    },
+    "EquipmentItem": {
+      "title": "EquipmentItem",
+      "description": "School and prefect board inventory tracked by NFC and QR.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string" },
+        "schoolScope": { "type": "string" },
+        "name": { "type": "string" },
+        "itemCode": { "type": "string" },
+        "condition": { "type": "string", "enum": ["GOOD", "FAIR", "NEEDS_REPAIR", "MISSING"] },
+        "assignedTo": { "type": "string" },
+        "opaqueQrToken": { "type": "string" },
+        "nfcTagId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "schoolScope", "name", "itemCode", "condition", "opaqueQrToken", "createdAt", "updatedAt"]
+    },
+    "Announcement": {
+      "title": "Announcement",
+      "description": "Official bilingual school announcement.",
+      "type": "object",
+      "properties": {
+        "authorUid": { "type": "string" },
+        "schoolScope": { "type": "string" },
+        "title": { "type": "string" },
+        "titleSi": { "type": "string" },
+        "body": { "type": "string" },
+        "bodySi": { "type": "string" },
+        "publicApproved": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["authorUid", "schoolScope", "title", "body", "publicApproved", "createdAt", "updatedAt"]
+    },
+    "ApprovalRequest": {
+      "title": "ApprovalRequest",
+      "description": "Centralized approval queue including advisory AI-proposed actions.",
+      "type": "object",
+      "properties": {
+        "requesterUid": { "type": "string" },
+        "source": { "type": "string", "enum": ["USER", "KC_SMART_AI"] },
+        "category": { "type": "string" },
+        "summary": { "type": "string" },
+        "details": { "type": "string" },
+        "status": { "type": "string", "enum": ["PENDING", "APPROVED", "REJECTED"] },
+        "reviewerUid": { "type": "string" },
+        "decisionReason": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["requesterUid", "source", "category", "summary", "details", "status", "createdAt", "updatedAt"]
+    },
+    "KnowledgeEntry": {
+      "title": "KnowledgeEntry",
+      "description": "Categorized school knowledge base powering KC Smart AI.",
+      "type": "object",
+      "properties": {
+        "authorUid": { "type": "string" },
+        "schoolScope": { "type": "string" },
+        "title": { "type": "string" },
+        "content": { "type": "string" },
+        "verificationStatus": { "type": "string", "enum": ["VERIFIED", "GENERAL", "UNVERIFIED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["authorUid", "schoolScope", "title", "content", "verificationStatus", "createdAt", "updatedAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable append-only security and governance audit log.",
+      "type": "object",
+      "properties": {
+        "actorUid": { "type": "string" },
+        "action": { "type": "string" },
+        "targetPath": { "type": "string" },
+        "details": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actorUid", "action", "targetPath", "details", "createdAt"]
+    },
+    "SchoolInfoItem": {
+      "title": "SchoolInfoItem",
+      "description": "Persistent school facts, history, vision, mission, staff, rules, and web links feeding KC Smart AI.",
+      "type": "object",
+      "properties": {
+        "authorUid": { "type": "string" },
+        "schoolScope": { "type": "string" },
+        "category": { "type": "string" },
+        "titleEn": { "type": "string" },
+        "titleSi": { "type": "string" },
+        "contentEn": { "type": "string" },
+        "contentSi": { "type": "string" },
+        "referenceUrl": { "type": "string" },
+        "verificationStatus": { "type": "string", "enum": ["VERIFIED", "UNVERIFIED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["authorUid", "schoolScope", "category", "titleEn", "contentEn", "verificationStatus", "createdAt", "updatedAt"]
+    },
+    "AiServiceRequest": {
+      "title": "AiServiceRequest",
+      "description": "Teacher-submitted request for a new KC Smart AI service requiring Admin approval.",
+      "type": "object",
+      "properties": {
+        "requesterUid": { "type": "string" },
+        "requesterName": { "type": "string" },
+        "serviceName": { "type": "string" },
+        "description": { "type": "string" },
+        "approvalStatus": { "type": "string", "enum": ["PENDING", "APPROVED", "REJECTED"] },
+        "activationStatus": { "type": "string", "enum": ["DISABLED", "ACTIVE"] },
+        "reviewerUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["requesterUid", "requesterName", "serviceName", "description", "approvalStatus", "activationStatus", "createdAt", "updatedAt"]
+    },
+    "AiFeedback": {
+      "title": "AiFeedback",
+      "description": "Reported incorrect AI answers and user feedback for Admin monitoring.",
+      "type": "object",
+      "properties": {
+        "reporterUid": { "type": "string" },
+        "aiAnswerSnippet": { "type": "string" },
+        "issueNote": { "type": "string" },
+        "sourceCategory": { "type": "string" },
+        "reviewStatus": { "type": "string", "enum": ["OPEN", "REVIEWED", "RESOLVED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["reporterUid", "aiAnswerSnippet", "issueNote", "sourceCategory", "reviewStatus", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{userId}": { "schema": { "$ref": "#/entities/AdminRegistry" }, "description": "Explicitly authorized admin registry" },
+    "/users/{userId}": { "schema": { "$ref": "#/entities/UserProfile" }, "description": "User profiles and RBAC state" },
+    "/prefects/{prefectId}": { "schema": { "$ref": "#/entities/Prefect" }, "description": "Prefect board directory" },
+    "/students/{studentId}": { "schema": { "$ref": "#/entities/Student" }, "description": "Student registry keyed by admission number" },
+    "/attendance/{recordId}": { "schema": { "$ref": "#/entities/AttendanceRecord" }, "description": "Daily, prefect, duty, meeting, event attendance" },
+    "/duties/{dutyId}": { "schema": { "$ref": "#/entities/Duty" }, "description": "Duty schedules and completion status" },
+    "/meritRecords/{recordId}": { "schema": { "$ref": "#/entities/MeritRecord" }, "description": "Merits and demerits with human approval" },
+    "/events/{eventId}": { "schema": { "$ref": "#/entities/SchoolEvent" }, "description": "Meetings, events, and academic holidays" },
+    "/leaveRequests/{requestId}": { "schema": { "$ref": "#/entities/LeaveRequest" }, "description": "Leave requests isolated to requester and admins" },
+    "/complaints/{complaintId}": { "schema": { "$ref": "#/entities/Complaint" }, "description": "Confidential welfare complaints" },
+    "/equipment/{itemId}": { "schema": { "$ref": "#/entities/EquipmentItem" }, "description": "Equipment inventory with QR/NFC tokens" },
+    "/announcements/{announcementId}": { "schema": { "$ref": "#/entities/Announcement" }, "description": "Official bilingual school notices" },
+    "/approvalRequests/{approvalId}": { "schema": { "$ref": "#/entities/ApprovalRequest" }, "description": "Admin approval centre incl. AI proposals" },
+    "/knowledgeBase/{kbId}": { "schema": { "$ref": "#/entities/KnowledgeEntry" }, "description": "Verified school knowledge for KC Smart AI" },
+    "/auditLogs/{logId}": { "schema": { "$ref": "#/entities/AuditLog" }, "description": "Immutable append-only audit trail" },
+    "/schoolInformation/{infoId}": { "schema": { "$ref": "#/entities/SchoolInfoItem" }, "description": "Dedicated school information box feeding KC Smart AI" },
+    "/aiServiceRequests/{reqId}": { "schema": { "$ref": "#/entities/AiServiceRequest" }, "description": "Teacher AI service requests requiring Admin approval" },
+    "/aiFeedback/{fbId}": { "schema": { "$ref": "#/entities/AiFeedback" }, "description": "Reported incorrect AI answers for Admin monitoring" }
+  }
+}
